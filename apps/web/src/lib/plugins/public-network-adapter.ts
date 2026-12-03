@@ -1,5 +1,4 @@
 import type { PluginPublicFetchRequest, PluginPublicFetchResponse } from "@edgeever/shared";
-import { createClientUuid } from "@edgeever/shared/client-id";
 
 const MAX_BYTES = 2_000_000;
 const SAFE_RESPONSE_HEADERS = new Set(["content-type", "cache-control", "etag", "last-modified", "location", "retry-after", "content-range", "accept-ranges"]);
@@ -40,7 +39,7 @@ export function createPublicNetworkAdapter(relay: Relay, options: {
     async fetchPublic(input, requestOptions) {
       const signal = requestOptions?.signal;
       if (options.desktop) {
-        const requestId = createClientUuid();
+        const requestId = crypto.randomUUID();
         const abort = () => { void options.desktop!.cancelPublicNetworkFetch(requestId); };
         signal?.addEventListener("abort", abort, { once: true });
         try {

@@ -19,7 +19,6 @@ import {
   fitCompanionTurnBody,
   sealCompanionProcess,
 } from "@edgeever/shared/companion";
-import { createClientUuid } from "@edgeever/shared/client-id";
 import { throwIfAborted } from "./abort-signal";
 import { createClientAiModel } from "./ai-model";
 
@@ -195,7 +194,7 @@ export const streamDirectCompanion = async (
         execute: async (input: unknown) => {
           sealProcess();
           const pending: CompanionToolCall = {
-            id: createClientUuid(), name: definition.name, status: "running", effects: [],
+            id: crypto.randomUUID(), name: definition.name, status: "running", effects: [],
           };
           tools = [...tools, pending];
           options.onEvent({ type: "tools", tools, todos, questions });

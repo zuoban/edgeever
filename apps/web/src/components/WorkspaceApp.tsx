@@ -3706,7 +3706,6 @@ export const WorkspaceApp = ({
                           repository={repository}
                           readOnly={memoView === "trash" || selectedMemo.isDeleted}
                           desktopFocusMode={desktopFocusModeActive}
-                          onRegisterPendingSave={registerPendingEditorSave}
                           onBackToList={() => {
                             clearPendingCreatedMemo();
                             setSelectedMemoId(null);

@@ -20,7 +20,6 @@ export interface ImportSourceMeta {
 export function getImportSources(language?: string | null): Record<ImportFormat, ImportSourceMeta> {
   const zh = prefersChineseContent(language);
   return {
-    spreadsheet: { format: "spreadsheet", label: zh ? "电子表格" : "Spreadsheet", formatHint: ".xlsx · .csv" },
     markdown: { format: "markdown", label: "Markdown", formatHint: ".md · .markdown" },
     notion: { format: "notion", label: "Notion", logo: notionLogo, formatHint: "Markdown & CSV · .zip" },
     siyuan: { format: "siyuan", label: zh ? "SiYuan / 思源" : "SiYuan", logo: siyuanLogo, formatHint: "Markdown · .zip" },

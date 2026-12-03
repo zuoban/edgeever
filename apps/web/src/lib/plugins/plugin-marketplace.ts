@@ -34,7 +34,6 @@ const withManifestMetadata = (
   ...entry,
   name: manifest.name,
   description: manifest.description ?? entry.description,
-  author: manifest.author ?? entry.author,
   locales: manifest.locales,
 });
 

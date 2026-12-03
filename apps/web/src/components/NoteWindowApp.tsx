@@ -57,7 +57,6 @@ export const NoteWindowApp = ({ memoId }: { memoId: string }) => {
     aiAdapter: api.pluginAi,
     onWorkspaceChanged: async () => undefined,
   }), [localDataScope, repository]);
-  useEffect(() => pluginHost.startThemeSync(), [pluginHost]);
   const memoQuery = useQuery({
     networkMode: "offlineFirst",
     queryKey: memoDetailQueryKey(memoId, "notebook"),

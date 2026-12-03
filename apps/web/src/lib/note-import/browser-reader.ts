@@ -1,7 +1,5 @@
 import type { ImportDocument, ImportFile, ImportFormat, ImportIndex, ImportNote, ImportOptions, ImportReader, ImportResource, ImportSummary } from "@edgeever/shared/note-import/types";
 
-import type { SheetChange, SpreadsheetSummary } from "./spreadsheet-session";
-
 export class BrowserImportReader implements ImportReader {
   private worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
   private number = 0;
@@ -34,8 +32,7 @@ export class BrowserImportReader implements ImportReader {
       this.worker.postMessage({ requestId, method, args });
     });
   }
-  scan(files: ImportFile[], options: ImportOptions = {}) { return this.request<ImportSummary & Partial<Pick<SpreadsheetSummary, "spreadsheet">>>("scan", { id: this.id, format: this.format, files, options }); }
-  configureSheet(change: SheetChange) { return this.request<SpreadsheetSummary>("configureSheet", change); }
+  scan(files: ImportFile[], options: ImportOptions = {}) { return this.request<ImportSummary>("scan", { id: this.id, format: this.format, files, options }); }
   reset() { return this.request<void>("reset"); }
   abort() { if (!this.closed) this.worker.postMessage({ method: "abort" }); }
   readNote(key: string) { return this.request<ImportDocument>("note", key); }
