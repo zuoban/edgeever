@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { BookOpen, CalendarClock, Download, ExternalLink, History, Link2, Play, Puzzle, RefreshCw, Search, Settings2, Trash2, Upload } from "lucide-react";
+import { ArrowUpDown, BookOpen, CalendarClock, Download, ExternalLink, History, Link2, Play, Puzzle, RefreshCw, Search, Settings2, Trash2, Upload } from "lucide-react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -12,15 +12,24 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import type { EdgeEverPluginHost, InstalledExtension, RegisteredPluginCommand } from "@/lib/plugins/plugin-host";
 import { PluginCatalogCard } from "@/components/plugins/PluginCatalogCard";
-import { loadDisplayPluginMarketplace } from "@/lib/plugins/community-registry";
+import { communityRegistryInstanceKey, loadDisplayPluginMarketplace } from "@/lib/plugins/community-registry";
+import {
+  PLUGIN_MARKETPLACE_REFRESH_INTERVAL_MS,
+  pluginMarketplaceCacheController,
+  pluginMarketplaceQueryKey,
+  pluginMarketplaceStatsQueryKey,
+} from "@/lib/plugins/plugin-marketplace-cache";
 import {
   COMMUNITY_PLUGINS_REPOSITORY_URL,
   COMMUNITY_PLUGINS_README_URL,
-  communityPluginSubmissionIssueUrl,
+  communityPluginSubmissionPrUrl,
+  missingSubmissionDraftFields,
   precheckCommunityPluginSubmission,
+  type CommunityPluginSubmissionPrecheckResult,
 } from "@/lib/plugins/community-plugin-submission";
 import { GitHubMark } from "@/components/GitHubRepositoryLink";
 import { applyPluginUpdate, checkPluginUpdates, type PluginUpdateInfo } from "@/lib/plugins/plugin-updates";
@@ -35,8 +44,17 @@ import {
   getPluginCatalogRepositoryUrl,
   getPluginCatalogSourceKey,
   getPluginCatalogVersion,
+  sortPluginCatalogItems,
   type PluginCatalogItem,
+  type PluginCatalogSort,
 } from "@/lib/plugins/plugin-catalog";
+import {
+  formatPluginDownloads,
+  formatPluginUpdatedAt,
+  loadPluginMarketplaceStats,
+  readCachedPluginMarketplaceStats,
+  type PluginStatsEntry,
+} from "@/lib/plugins/plugin-stats";
 import type { MarketplaceRevocation } from "@edgeever/plugin-api";
 import { getPluginDetailPage, getPluginDetailPath, hasPluginSettings, isPluginCardCommand, type PluginDetailPage } from "@/lib/plugins/plugin-navigation";
 import type { ScheduledTask } from "@edgeever/shared";
@@ -162,6 +180,7 @@ const PluginDetailView = ({
   page,
   commands,
   item,
+  stats,
   host,
   pendingId,
   update,
@@ -175,6 +194,7 @@ const PluginDetailView = ({
   page: PluginDetailPage;
   commands: RegisteredPluginCommand[];
   item: PluginCatalogItem;
+  stats?: PluginStatsEntry;
   host: EdgeEverPluginHost;
   pendingId: string | null;
   update?: PluginUpdateInfo;
@@ -195,12 +215,16 @@ const PluginDetailView = ({
   const version = getPluginCatalogVersion(item);
   const repositoryUrl = getPluginCatalogRepositoryUrl(item);
   const sourceKey = getPluginCatalogSourceKey(item);
+  const downloads = formatPluginDownloads(stats?.downloads, locale);
+  const updatedAt = formatPluginUpdatedAt(stats?.updatedAt, locale);
   const marketplaceActionId = `marketplace:${id}`;
   const replaceWithVerified = canReplaceWithVerifiedMarketplace(item);
 
   const metadataRows = [
     author ? [t("plugins.details.author"), author] : null,
     version ? [t("plugins.details.version"), `v${version}`] : null,
+    downloads ? [t("plugins.details.downloads"), downloads.exact] : null,
+    updatedAt ? [t("plugins.details.updatedAt"), updatedAt.exact] : null,
     marketplaceEntry?.category ? [t("plugins.details.category"), marketplaceEntry.category] : null,
     manifest ? [t("plugins.details.type"), manifest.type] : null,
     sourceKey ? [t("plugins.details.source"), sourceKey === "official" ? t("plugins.marketplace.officialAutoUpdate") : t(`plugins.sources.${sourceKey}`)] : null,
@@ -359,6 +383,7 @@ export const PluginManagerCard = ({
     : COMMUNITY_PLUGINS_README_URL;
   const snapshot = useSyncExternalStore(host.subscribe, host.getSnapshot, host.getSnapshot);
   const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState<PluginCatalogSort>("default");
   const [installedOnly, setInstalledOnly] = useState(false);
   const [installDialogOpen, setInstallDialogOpen] = useState(false);
   const [manifestUrl, setManifestUrl] = useState("");
@@ -371,25 +396,33 @@ export const PluginManagerCard = ({
   const [pendingTrustPluginId, setPendingTrustPluginId] = useState<string | null>(null);
   const [submissionOpen, setSubmissionOpen] = useState(false);
   const [submissionRepository, setSubmissionRepository] = useState("");
-  const [submissionResult, setSubmissionResult] = useState<{ id: string; repositoryUrl: string } | null>(null);
+  const [submissionResult, setSubmissionResult] = useState<CommunityPluginSubmissionPrecheckResult | null>(null);
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const [checkingSubmission, setCheckingSubmission] = useState(false);
   const [refreshingMarketplace, setRefreshingMarketplace] = useState(false);
+  const instanceKey = communityRegistryInstanceKey();
   const marketplaceQuery = useQuery({
-    queryKey: ["plugin-marketplace", "v2"],
-    queryFn: () => loadDisplayPluginMarketplace({ refreshCommunity: false }),
-    staleTime: 5 * 60_000,
+    queryKey: pluginMarketplaceQueryKey(instanceKey),
+    queryFn: () => loadDisplayPluginMarketplace({ refreshCommunity: false, instanceKey }),
+    staleTime: PLUGIN_MARKETPLACE_REFRESH_INTERVAL_MS,
+    gcTime: Number.POSITIVE_INFINITY,
   });
+  const statsQuery = useQuery({
+    queryKey: pluginMarketplaceStatsQueryKey(instanceKey),
+    queryFn: async () => readCachedPluginMarketplaceStats(instanceKey) ?? await loadPluginMarketplaceStats(undefined, { instanceKey }),
+    initialData: () => readCachedPluginMarketplaceStats(instanceKey),
+    staleTime: PLUGIN_MARKETPLACE_REFRESH_INTERVAL_MS,
+    gcTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  });
+  const pluginStats = statsQuery.data ?? {};
   useEffect(() => {
-    let active = true;
-    void loadDisplayPluginMarketplace({ refreshCommunity: true }).then((next) => {
-      if (next.revocations.length > 0) void host.enforceRevocations(next.revocations).catch(() => undefined);
-      if (active) queryClient.setQueryData(["plugin-marketplace", "v2"], next);
+    void pluginMarketplaceCacheController.refresh(queryClient, {
+      force: false,
+      host,
+      instanceKey,
     }).catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [host, queryClient]);
+  }, [host, instanceKey, queryClient]);
   const extensionVersionKey = snapshot.extensions
     .map((extension) => `${extension.manifest.id}:${extension.manifest.version}:${extension.source.kind}`)
     .join("|");
@@ -413,7 +446,7 @@ export const PluginManagerCard = ({
   const catalogItems = buildPluginCatalogItems(marketplaceQuery.data?.entries ?? [], snapshot.extensions);
   const locale = i18n.resolvedLanguage ?? i18n.language;
   const normalizedQuery = searchQuery.trim().toLocaleLowerCase();
-  const visibleCatalogItems = catalogItems.filter((item) => {
+  const filteredCatalogItems = catalogItems.filter((item) => {
     if (installedOnly && !item.extension) return false;
     if (!normalizedQuery) return true;
     const haystack = [
@@ -428,6 +461,7 @@ export const PluginManagerCard = ({
     ].join(" ").toLocaleLowerCase();
     return haystack.includes(normalizedQuery);
   });
+  const visibleCatalogItems = sortPluginCatalogItems(filteredCatalogItems, sortBy, pluginStats);
   const selectedItem = selectedPluginId
     ? catalogItems.find((item) => item.id === selectedPluginId)
     : undefined;
@@ -460,12 +494,12 @@ export const PluginManagerCard = ({
     }
   };
 
-  const refreshMarketplace = async () => {
-    const next = await loadDisplayPluginMarketplace({ refreshCommunity: true, refreshOfficial: true });
-    if (next.revocations.length > 0) await host.enforceRevocations(next.revocations).catch(() => undefined);
-    queryClient.setQueryData(["plugin-marketplace", "v2"], next);
-    return next;
-  };
+  const refreshMarketplace = async () => pluginMarketplaceCacheController.refresh(queryClient, {
+    force: true,
+    refreshOfficial: true,
+    host,
+    instanceKey,
+  });
 
   const checkForUpdates = async () => {
     setManuallyChecking(true);
@@ -665,6 +699,7 @@ export const PluginManagerCard = ({
             <PluginDetailView
               page={selectedItem.extension ? getPluginDetailPage(selectedItem.extension.manifest, requestedPage) : "overview"}
               item={selectedItem}
+              stats={pluginStats[selectedItem.id]}
               host={host}
               update={updateQuery.data?.updates.find((update) => update.pluginId === selectedItem.id)}
               revocation={(marketplaceQuery.data?.revocations ?? []).find((entry) => entry.id === selectedItem.id)}
@@ -702,15 +737,31 @@ export const PluginManagerCard = ({
           <>
         <div className="grid gap-2.5">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="relative flex-1 sm:max-w-sm">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-              <Input
-                aria-label={t("plugins.marketplace.searchPlaceholder")}
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder={t("plugins.marketplace.searchPlaceholder")}
-                className="h-9 pl-8 text-xs focus-visible:border-slate-400 focus-visible:ring-slate-400/25"
-              />
+            <div className="flex flex-1 items-center gap-2 sm:max-w-lg">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <Input
+                  aria-label={t("plugins.marketplace.searchPlaceholder")}
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  placeholder={t("plugins.marketplace.searchPlaceholder")}
+                  className="h-9 pl-8 text-xs focus-visible:border-slate-400 focus-visible:ring-slate-400/25"
+                />
+              </div>
+              <Select value={sortBy} onValueChange={(value) => setSortBy(value as PluginCatalogSort)}>
+                <SelectTrigger
+                  aria-label={t("plugins.marketplace.sortLabel")}
+                  className="h-9 w-auto min-w-[132px] shrink-0 gap-1.5 px-2.5 text-xs text-slate-600 focus:ring-slate-400/25"
+                >
+                  <ArrowUpDown className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="default">{t("plugins.marketplace.sort.default")}</SelectItem>
+                  <SelectItem value="downloads">{t("plugins.marketplace.sort.downloads")}</SelectItem>
+                  <SelectItem value="updated">{t("plugins.marketplace.sort.updated")}</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-600 select-none">
               <span>{t("plugins.marketplace.installedOnly")}</span>
@@ -721,14 +772,14 @@ export const PluginManagerCard = ({
               />
             </label>
           </div>
-          {catalogItems.length > 0 ? (
+          {!marketplaceQuery.isLoading && catalogItems.length > 0 ? (
             <p className="text-xs text-slate-400">
               {t("plugins.marketplace.count", { count: visibleCatalogItems.length })}
             </p>
           ) : null}
         </div>
 
-        {(marketplaceQuery.isLoading || snapshot.catalogErrors.length > 0) && catalogItems.length === 0 ? null : catalogItems.length === 0 ? (
+        {marketplaceQuery.isLoading || (snapshot.catalogErrors.length > 0 && catalogItems.length === 0) ? null : catalogItems.length === 0 ? (
           <div className="rounded-lg border border-dashed border-slate-200 p-5 text-center text-xs text-slate-500">
             {t("plugins.empty")}
           </div>
@@ -742,6 +793,7 @@ export const PluginManagerCard = ({
               <PluginCatalogCard
                 key={item.id}
                 item={item}
+                stats={pluginStats[item.id]}
                 update={updateQuery.data?.updates.find((update) => update.pluginId === item.id)}
                 pendingId={pendingId}
                 onOpenPlugin={onOpenPlugin}
@@ -823,7 +875,7 @@ export const PluginManagerCard = ({
                   setSubmissionError(null);
                   setSubmissionResult(null);
                   void precheckCommunityPluginSubmission(submissionRepository.trim())
-                    .then((result) => setSubmissionResult({ id: result.id, repositoryUrl: result.repositoryUrl }))
+                    .then((result) => setSubmissionResult(result))
                     .catch((precheckError) => {
                       setSubmissionError(precheckError instanceof Error ? precheckError.message : String(precheckError));
                     })
@@ -833,19 +885,27 @@ export const PluginManagerCard = ({
                 {checkingSubmission ? t("plugins.marketplace.precheckRunning") : t("plugins.marketplace.precheck")}
               </Button>
             </div>
-            {submissionResult ? (
-              <p className="text-xs leading-5 text-slate-600">
-                {t("plugins.marketplace.precheckPassed", { id: submissionResult.id })}{" "}
-                <a
-                  href={communityPluginSubmissionIssueUrl(submissionResult.id, submissionResult.repositoryUrl)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-medium text-slate-900 underline decoration-slate-300 underline-offset-2 hover:decoration-slate-900"
-                >
-                  {t("plugins.marketplace.openSubmission")}
-                </a>
-              </p>
-            ) : null}
+            {submissionResult ? (() => {
+              const missingFields = missingSubmissionDraftFields(submissionResult);
+              return (
+                <p className="text-xs leading-5 text-slate-600">
+                  {missingFields.length === 0
+                    ? t("plugins.marketplace.precheckPassedReady", { id: submissionResult.id })
+                    : t("plugins.marketplace.precheckPassed", {
+                        id: submissionResult.id,
+                        fields: missingFields.join(", "),
+                      })}{" "}
+                  <a
+                    href={communityPluginSubmissionPrUrl(submissionResult)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-medium text-slate-900 underline decoration-slate-300 underline-offset-2 hover:decoration-slate-900"
+                  >
+                    {t("plugins.marketplace.openSubmission")}
+                  </a>
+                </p>
+              );
+            })() : null}
           </DialogContent>
         </Dialog>
         {pendingTrustPluginId ? (

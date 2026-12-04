@@ -1155,7 +1155,10 @@ export const es = {
       "discardingConflicts": "Usando versiones en la nube",
       "retry": "{{count}} elementos de sincronización requieren atención",
       "pending": "{{count}} pendientes",
-      "synced": "Sincronizado"
+      "synced": "Sincronizado",
+      "uploadingProgress": "Subiendo {{uploaded}} / {{total}} ({{percent}}%)",
+      "confirmingUpload": "Confirmando subida…",
+      "uploadConfirmed": "Subida confirmada: {{filename}}"
     },
     "syncDetails": {
       "title": "Detalles de sincronización",
@@ -1178,6 +1181,9 @@ export const es = {
       "discardDescription": "El contenido que no se haya subido de este elemento de sincronización se eliminará permanentemente. Las demás notas y los datos en la nube no se verán afectados.",
       "reportIssue": "Informar de un problema",
       "reportTitlePrefix": "[Sincronización] La sincronización de escritorio requiere atención",
+      "stagedResumableTitle": "Subidas de adjuntos reanudables",
+      "stagedResumableProgress": "Subido {{uploaded}} / {{total}} ({{percent}}%), se reanudará en la próxima sincronización",
+      "stagedPendingUpload": "Esperando subida ({{total}})",
       "reportPasteField": "El informe es demasiado largo para rellenar el campo automáticamente. Copia el texto de abajo en el campo «{{field}}» de GitHub.",
       "reportCopyField": "Copiar el contenido de «{{field}}»",
       "operations": {
@@ -1474,6 +1480,7 @@ export const es = {
       "edit": "Editar colores",
       "import": "Importar",
       "export": "Exportar",
+      "exportManifest": "Exportar paquete de tema",
       "reset": "Restaurar valores predeterminados",
       "name": "Nombre del tema",
       "background": "Fondo",
@@ -1590,6 +1597,8 @@ export const es = {
       "version": "Versión",
       "source": "Origen",
       "installedAt": "Instalado",
+      "downloads": "Descargas",
+      "updatedAt": "Actualizado",
       "author": "Autor",
       "category": "Categoría",
       "networkHosts": "Sitios web declarados (metadatos heredados)"
@@ -1637,15 +1646,25 @@ export const es = {
       "submissionRepository": "URL del repositorio de GitHub para enviar",
       "precheck": "Comprobación previa",
       "precheckRunning": "Comprobando…",
-      "precheckPassed": "Comprobación previa superada. Añade plugins/{{id}}.json en el repositorio de la comunidad usando esta misma URL de repositorio y el ID del plugin.",
-      "openSubmission": "Abrir instrucciones de envío",
+      "precheckPassedReady": "Comprobación previa superada. El borrador de plugins/{{id}}.json se completó automáticamente y está listo para abrir un pull request.",
+      "precheckPassed": "Comprobación previa superada. Completa {{fields}} en plugins/{{id}}.json y abre un pull request.",
+      "openSubmission": "Crear pull request en GitHub",
       "searchPlaceholder": "Buscar complementos…",
       "installedOnly": "Solo instalados",
       "count": "Mostrando {{count}} complementos",
       "noMatches": "No se encontraron complementos.",
       "installed": "Instalado",
       "official": "Oficial",
-      "installFromUrl": "Instalar desde URL"
+      "installFromUrl": "Instalar desde URL",
+      "downloadsCount": "{{count}} descargas",
+      "updatedRelative": "Actualizado {{time}}",
+      "updatedJustNow": "Actualizado hace un momento",
+      "sortLabel": "Ordenar plugins",
+      "sort": {
+        "default": "Predeterminado",
+        "downloads": "Más descargados",
+        "updated": "Actualizados recientemente"
+      }
     },
     "toolbar": {
       "open": "Plugins",
@@ -3118,7 +3137,10 @@ export const es = {
       "imageCompressing": "Comprimiendo imagen",
       "imagePreparing": "Procesando imagen",
       "waitingToUpload": "Esperando para subir",
-      "fileUploading": "Subiendo archivo"
+      "fileUploading": "Subiendo archivo",
+      "uploadingProgress": "Subiendo {{percent}}% ({{uploaded}} / {{total}})",
+      "confirmingUpload": "Confirmando en el servidor…",
+      "uploadConfirmed": "Subida confirmada"
     },
     "notebookFallback": "Cuaderno",
     "saveAndBack": "Guardar y volver a la lista",
